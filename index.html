@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Tallfamilier – skriv tallet (familievelger)</title>
+<style>
+  :root{ --bg:#0b1020; --panel:#0f172a; --card:#111827; --text:#e5e7eb; --muted:#9aa3b2;
+         --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --bar:#1f2937; --ring:#334155; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{ margin:0; background:radial-gradient(1600px 600px at 50% -20%, #1e293b33, transparent 50%), var(--bg);
+        color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; line-height:1.35; }
+  .wrap{ max-width:1180px; margin:0 auto; padding:14px; display:grid; gap:14px; }
+  .card{ background:rgba(17,24,39,.9); border:1px solid var(--ring); border-radius:14px; padding:12px 14px; }
+  .errbar{display:none;background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;padding:8px 10px;border-radius:10px}
+  .errbar.show{display:block}
+  .top{ display:grid; gap:12px; grid-template-columns: 1.1fr 2.1fr 1.2fr; align-items:start; }
+  @media (max-width:1100px){ .top{ grid-template-columns: 1fr 1fr; } }
+  @media (max-width:760px){ .top{ grid-template-columns: 1fr; } }
+
+  .stats{ display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:8px; }
+  .stat .label{font-size:12px;color:#9aa3b2}
+  .stat .val{font-size:20px;font-weight:700}
+  .pers{ margin-top:6px; font-size:13px; color:#cbd5e1; }
+  .feedback{ margin-top:6px; font-size:14px; color:#eab308 }
+  .row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .chipgroup{ display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+  .chip{ border:1px solid var(--ring); background:#0b1223; color:#e5e7eb; border-radius:999px; padding:6px 10px; cursor:pointer; font-weight:700; }
+  .chip.active{ border-color:var(--ok); box-shadow:0 0 0 2px #09321b inset; }
+  .caps{ font-variant:all-small-caps; letter-spacing:.5px; color:#9aa3b2 }
+
+  .btn{ background:#0b1223; color:#e5e7eb; border:1px solid var(--ring); padding:10px 14px; border-radius:12px; font-weight:700; cursor:pointer; }
+  .btn.primary{ border-color:var(--ok) } .btn.warn{ border-color:var(--warn) } .btn.stop{ border-color:var(--err) }
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:flex-end }
+
+  .timer{ display:grid; gap:8px; }
+  .time-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .time-big{ font-variant-numeric:tabular-nums; font-size:26px; font-weight:800 }
+  .progress{ height:12px; background:var(--bar); border-radius:999px; overflow:hidden; outline:1px solid #334155 }
+  .bar{ height:100%; width:0%; background:linear-gradient(90deg,#22c55e,#16a34a); transition:width .2s ease }
+
+  .stage{ position:relative; min-height:160px; display:flex; align-items:center; justify-content:center; text-align:center;
+          background:radial-gradient(1200px 300px at 50% -40%, #22c55e1f, transparent 60%); overflow:hidden; padding:8px; }
+  .stage-top{ display:flex; justify-content:flex-start; gap:8px; margin-bottom:8px }
+  .eq{ width:100%; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:nowrap;
+       font-size:clamp(28px, 5vw, 56px); line-height:1.1; user-select:none; }
+  .cell{ display:inline-flex; align-items:center; justify-content:center; min-width:1.2em; }
+  .op,.eqsign{opacity:.95}
+
+  .numbox{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:3.6ch; padding:.35em .75em; height:1.6em; border-radius:14px;
+    border:3px solid #374151; font-weight:900; transform:translateY(-2px);
+    background:#0b1223; color:#e5e7eb; outline:none; text-align:center; font-size:1em;
+  }
+  .numbox.ok{ border-color:#22c55e; background:#063019; color:#a7f3d0; }
+  .numbox.err{ border-color:#ef4444; background:#3b0a0a; color:#fecaca; }
+  .numbox::-webkit-outer-spin-button,.numbox::-webkit-inner-spin-button{ -webkit-appearance: none; margin:0; }
+  input.numbox{ -moz-appearance:textfield; }
+
+  table{ width:100%; border-collapse: collapse; font-size:14px; background:#0b1223; border-radius:12px; overflow:hidden; }
+  thead th{ text-align:left; padding:10px; background:#0f172a; color:#cbd5e1; border-bottom:1px solid #22314a; position:sticky; top:0; z-index:1 }
+  tbody td{ padding:8px 10px; border-bottom:1px solid #1f2a3d; }
+  .right{text-align:right}
+  .bank{font-weight:700;color:#86efac}
+  .rpm-strong{font-weight:800;color:#fcd34d}
+
+  /* Familievelger */
+  .fam-tools{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .badge{ background:#0b1223; border:1px solid #334155; border-radius:999px; padding:4px 8px; font-size:12px; color:#cbd5e1 }
+  .fam-grid{ display:grid; gap:6px; grid-template-columns: repeat(8, minmax(0,1fr)); }
+  @media (max-width:1000px){ .fam-grid{ grid-template-columns: repeat(6, minmax(0,1fr)); } }
+  @media (max-width:700px){ .fam-grid{ grid-template-columns: repeat(4, minmax(0,1fr)); } }
+  .fam{ display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid #334155; border-radius:10px; background:#0b1223; cursor:pointer; }
+  .fam input{ accent-color:#22c55e; width:16px; height:16px; }
+  .fam span{ font-weight:700; }
+
+  /* Mobil-tastatur */
+  .keypad{ display:grid; gap:8px; grid-template-columns: repeat(7, minmax(0,1fr)); }
+  @media (max-width:560px){ .keypad{ grid-template-columns: repeat(5, minmax(0,1fr)); } }
+  .key{ background:#0b1223; border:1px solid var(--ring); border-radius:12px; padding:12px 0; font-weight:900; font-size:18px; cursor:pointer; color:#e5e7eb; }
+  .key:active{ transform:translateY(1px) scale(.99) }
+
+  /* Sigma-skilt (modal) */
+  #sigmaBackdrop{
+    position:fixed; inset:0; display:none; place-items:center;
+    background:rgba(2,6,23,.6); z-index:200; backdrop-filter: blur(2px);
+  }
+  #sigmaSign{
+    background:#0b1223; border:2px solid #334155; border-radius:18px;
+    padding:22px 26px; max-width:90vw; text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.6);
+  }
+  #sigmaText{ font-size:clamp(26px, 5vw, 48px); font-weight:900; line-height:1.15; }
+  #sigmaHint{ margin-top:6px; color:#9aa3b2; font-size:13px }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="errbar" class="errbar"></div>
+
+  <div class="top">
+    <!-- Stats / mål -->
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="label">Bank (samlet)</div><div id="bankTotal" class="val">0</div></div>
+        <div class="stat"><div class="label">Riktige (nåværende)</div><div id="correct" class="val">0</div></div>
+        <div class="stat"><div class="label">RPM (riktige/min)</div><div id="rpm" class="val">0.0</div></div>
+      </div>
+      <div class="pers">Pers RPM: <b id="bestRpm">0.0</b></div>
+      <div id="runFeedback" class="feedback"></div>
+      <div class="row" style="background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px">
+        <span>Mål (riktige/min):</span>
+        <input id="goalInput" type="number" min="1" max="200" step="1" style="width:110px;background:#0b1223;color:#e5e7eb;border:1px solid #334155;border-radius:8px;padding:6px 8px">
+        <span id="goalState" style="display:none;color:#16a34a;font-weight:800">Mål nådd</span>
+      </div>
+    </div>
+
+    <!-- Omgangens varighet -->
+    <div class="card timer">
+      <div class="time-row">
+        <div class="row">
+          <span class="caps">omgangens varighet</span>
+          <div id="durChips" class="chipgroup" role="group" aria-label="Omgangens varighet">
+            <button class="chip" data-dur="10">10 s</button>
+            <button class="chip" data-dur="30">30 s</button>
+            <button class="chip active" data-dur="60">1 min</button>
+            <button class="chip" data-dur="120">2 min</button>
+          </div>
+        </div>
+        <div class="time-big" id="timeLeft">01:00</div>
+      </div>
+      <div class="progress"><div id="timeBar" class="bar"></div></div>
+    </div>
+
+    <!-- Pause/stop/reset -->
+    <div class="card controls">
+      <button id="pauseBtn" class="btn warn">Pause / Fortsett (Space)</button>
+      <button id="stopBtn"  class="btn stop">Stopp (S)</button>
+      <button id="resetBtn" class="btn stop" title="Slett alle lagrede resultater">Slett alt</button>
+    </div>
+  </div>
+
+  <!-- Familie-velger -->
+  <div class="card">
+    <div class="fam-tools">
+      <span class="caps">familier</span>
+      <button id="famAll" class="btn">Velg alle</button>
+      <button id="famNone" class="btn">Tøm</button>
+      <span class="badge">Valgt: <span id="famCount">0</span></span>
+      <label style="display:flex;align-items:center;gap:8px;margin-left:auto">
+        <input id="mixToggle" type="checkbox" checked /> Miks valgte familier
+      </label>
+    </div>
+    <div id="famGrid" class="fam-grid" aria-label="Velg tallfamilier"></div>
+    <div class="row" style="margin-top:6px;color:#9aa3b2;font-size:13px">
+      Tips: Velg én familie for å drille kun den – eller flere for miks.
+    </div>
+  </div>
+
+  <!-- Oppgave + Start-knapp nær oppgaven -->
+  <div class="card">
+    <div class="stage-top">
+      <button id="startBtn" class="btn primary">Start (Enter)</button>
+    </div>
+    <div id="stage" class="stage">
+      <div id="eq" class="eq"><span class="cell">Velg familier og trykk Start</span></div>
+    </div>
+  </div>
+
+  <!-- Mobil-tastatur -->
+  <div class="card">
+    <div style="font-weight:800;margin-bottom:8px">Tastatur (mobil)</div>
+    <div id="keypad" class="keypad"></div>
+  </div>
+
+  <!-- Bonus-oversikt -->
+  <div class="card">
+    <div style="font-weight:800;margin-bottom:8px">Hastighet → Ekstrapoeng</div>
+    <div style="display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>≥ 10 RPM</span><span>+ 10</span></div>
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>&gt; 20 RPM</span><span>+ 30</span></div>
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>&gt; 30 RPM</span><span>+ 50</span></div>
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>&gt; 40 RPM</span><span>+ 70</span></div>
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>&gt; 50 RPM</span><span>+ 100</span></div>
+      <div class="row" style="justify-content:space-between;background:#0b1223;border:1px dashed #334155;border-radius:12px;padding:8px 10px"><span>&gt; 60 RPM</span><span>+ 200</span></div>
+    </div>
+    <div style="color:#9aa3b2;font-size:13px;margin-top:6px">Bank per omgang = gulv(RPM) + bonus</div>
+  </div>
+
+  <!-- Resultatliste -->
+  <div class="card">
+    <div style="font-weight:800;margin-bottom:8px">Resultatliste (alle omganger)</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Tidspunkt</th>
+          <th>Familier</th>
+          <th class="right">Riktige</th>
+          <th class="right">Feil</th>
+          <th class="right">Økt (s)</th>
+          <th class="right rpm-strong">RPM</th>
+          <th class="right">Bonus</th>
+          <th class="right">Bank +</th>
+          <th class="right">Bank (sum)</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- Skjult 3 s nedtelling -->
+<div id="overlay" style="position:fixed; inset:0; display:none; place-items:center; background:rgba(2,6,23,.65); z-index:100; backdrop-filter: blur(3px);">
+  <div id="count" style="font-size:clamp(42px,10vw,120px);font-weight:900">3</div>
+</div>
+
+<!-- Sigma-skilt -->
+<div id="sigmaBackdrop">
+  <div id="sigmaSign">
+    <div id="sigmaText">Bra jobba!</div>
+    <div id="sigmaHint">Klikk for å lukke</div>
+  </div>
+</div>
+
+<script>
+/* ========= Utils ========= */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+function fmtTime(s){ s=Math.max(0,Math.ceil(s)); const m=String(Math.floor(s/60)).padStart(2,'0'); const r=String(s%60).padStart(2,'0'); return `${m}:${r}`; }
+function nowStamp(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
+function bonusForRPM(r){ if(r>60)return 200; if(r>50)return 100; if(r>40)return 70; if(r>30)return 50; if(r>20)return 30; if(r>=10)return 10; return 0; }
+
+/* ========= Data ========= */
+function buildFamilies(){ const fams=[]; for(let c=2;c<=20;c++){ for(let a=1;a<=Math.floor(c/2);a++){ const b=c-a; fams.push({a,b,c,id:`${a}-${b}-${c}`}); } } return fams; }
+const FAMILIES = buildFamilies();
+function familyItems(f){ return [
+  {op:'+', pattern:[f.a,f.b,f.c], fam:f.id},
+  {op:'+', pattern:[f.b,f.a,f.c], fam:f.id},
+  {op:'-', pattern:[f.c,f.a,f.b], fam:f.id},
+  {op:'-', pattern:[f.c,f.b,f.a], fam:f.id},
+]; }
+function famLabel(id){ const [a,b,c]=id.split('-'); return `${a} ${b} ${c}`; }
+
+/* ========= Brain rot-liste ========= */
+const SIGMA_NAMES = [
+"Bombardiro Crocodilo","Bombombini Gusini","Capuccino Assassino","Tralalero Tralala","Ananitto Giraffini","Anpali Babbel","Ballerina Cappucina","Ballerino Lololo","Ballerino Loro","Bananita Dolfinita","Blueberrini Tatticini","Blueberrinni Octopussini","Bobrelli Bananelli","Bobrito Bandito","Boneca Ambalabu","Brr Brr Gangster Gusini","Brr Brr Patapim","Brr Es Teh Patipum","Bublicito Bandito Traktorito","Bulliccinni Bananini","Cannelloni Dragoni","Capybarelli Bananalelli","Carloooooo Carlooooo!","Chai Maestro","Chimpanzini Bananini","Cocosino Rhino","Cocossini Mama","Crabito Cocosito","Crocodildo Penisini","Crocodillo Ananasinno","Don Don Don Satur","Ecco Cavallo Virtuoso","Elephantuchi Bananuchi","Espressona Signora","Flamingulli-gulli-gulli","Frigo Camelo","Frulli Frulla","Tric Trac Baraboom","Burbaloni Lulilolli","Orangutini Ananasini","Ganganzelli Trulala","Garamararamararaman","Girafa Celeste","Glorbo Fruttodrillo","Gorillini Bananini","Gorillo Watermellondrillo","Graipussi Medussi","Il Cacto Hipopotamo","Il sacro cabrospaghetti mistico","Ketupat Kepat Prekupat","Kiwitto Banditto","La Esok Sekolah","La Vaca Saturno Saturnita","La Vaca Trippa Troppa Bombombini Gusini Tralala Lirilira Tung Tung Sahur boneka","Leonelli Cactuselli","Lirilì Larilà","Makakini Bananini","Mangolini Parrocini","Matteooooooooooooo","Nuclearo Dinossauro","Orcaleritos","Orcalero Orcala","Pandaccini Bananini","Penguino Cocosino","Perochello Lemonchello","PiPi Kiwi","Piccione Macchina","Pipi Strawberry","Pot Hotspot"
+];
+
+/* ========= Storage ========= */
+const STORE_KEY='tallfamilier_fylltall_familievelger_v3';
+let bankTotal=0, bestRPM=0, goalRPM=null, results=[], selectedFamIds=new Set(), mixFamilies=true;
+function loadStore(){
+  try{ const raw=localStorage.getItem(STORE_KEY); if(!raw) return;
+    const o=JSON.parse(raw);
+    bankTotal=+o.bankTotal||0; bestRPM=+o.bestRPM||0; goalRPM=(o.goalRPM==null?null:+o.goalRPM)||null;
+    results=Array.isArray(o.results)?o.results:[]; selectedFamIds=new Set(Array.isArray(o.selected)?o.selected:[]);
+    mixFamilies = o.mix===undefined ? true : !!o.mix;
+  }catch{}
+}
+function saveStore(){ localStorage.setItem(STORE_KEY, JSON.stringify({ bankTotal, bestRPM, goalRPM, results, selected:[...selectedFamIds], mix:mixFamilies })); }
+
+/* ========= State ========= */
+let running=false, paused=false;
+let sessionDur=60, countdownDur=3;
+let startMs=0, pauseAccum=0, pauseStart=0, tickTimer=null;
+let correct=0, wrong=0, idx=0;
+let queue=[];               
+let lastQuestionAt=0, currentSolution=0, currentMissingIndex=2, typeTimer=null;
+let currentSessionFamilies=[];
+
+/* ========= DOM ========= */
+const errbar=document.getElementById('errbar');
+const bankTotalEl=document.getElementById('bankTotal');
+const correctEl=document.getElementById('correct');
+const rpmEl=document.getElementById('rpm');
+const bestRpmEl=document.getElementById('bestRpm');
+const runFeedback=document.getElementById('runFeedback');
+const goalInput=document.getElementById('goalInput');
+const goalState=document.getElementById('goalState');
+const timeLeftEl=document.getElementById('timeLeft');
+const timeBarEl=document.getElementById('timeBar');
+const resultsBody=document.getElementById('resultsBody');
+const durChips=document.getElementById('durChips');
+const startBtn=document.getElementById('startBtn');
+const pauseBtn=document.getElementById('pauseBtn');
+const stopBtn=document.getElementById('stopBtn');
+const resetBtn=document.getElementById('resetBtn');
+const overlay=document.getElementById('overlay');
+const countEl=document.getElementById('count');
+const eqEl=document.getElementById('eq');
+const famGrid=document.getElementById('famGrid');
+const famCount=document.getElementById('famCount');
+const famAll=document.getElementById('famAll');
+const famNone=document.getElementById('famNone');
+const mixToggle=document.getElementById('mixToggle');
+const keypadEl=document.getElementById('keypad');
+const sigmaBackdrop=document.getElementById('sigmaBackdrop');
+const sigmaText=document.getElementById('sigmaText');
+
+/* ========= Families UI ========= */
+function renderFamilies(){
+  const frag=document.createDocumentFragment();
+  FAMILIES.forEach(f=>{
+    const div=document.createElement('label'); div.className='fam'; div.title=`${f.a}+${f.b}=${f.c}`;
+    div.innerHTML=`<input type="checkbox" ${selectedFamIds.has(f.id)?'checked':''} data-id="${f.id}"><span>${f.a} ${f.b} ${f.c}</span>`;
+    frag.appendChild(div);
+  });
+  famGrid.innerHTML=''; famGrid.appendChild(frag);
+  famCount.textContent=selectedFamIds.size;
+}
+famGrid.addEventListener('change', (e)=>{
+  const cb=e.target.closest('input[type="checkbox"]'); if(!cb) return;
+  if(cb.checked) selectedFamIds.add(cb.dataset.id); else selectedFamIds.delete(cb.dataset.id);
+  famCount.textContent=selectedFamIds.size; saveStore();
+});
+famAll.addEventListener('click', ()=>{ FAMILIES.forEach(f=>selectedFamIds.add(f.id)); renderFamilies(); saveStore(); });
+famNone.addEventListener('click', ()=>{ selectedFamIds.clear(); renderFamilies(); saveStore(); });
+mixToggle.addEventListener('change',()=>{ mixFamilies = mixToggle.checked; saveStore(); });
+
+/* ========= HUD/RPM ========= */
+function getActiveDur(){ const el=durChips.querySelector('.chip.active'); return el?+el.dataset.dur:60; }
+function getActiveElapsed(){ if(!startMs) return 0; const ref=paused?pauseStart:Date.now(); return ((ref-startMs)-pauseAccum)/1000; }
+function currentRPM(){ const e=getActiveElapsed(); return e>0?correct/(e/60):0; }
+function updateGoalUI(r){ goalState.style.display=(goalRPM!=null && r>goalRPM)?'inline':'none'; }
+function updateHUD(){
+  const r=currentRPM();
+  correctEl.textContent=correct; rpmEl.textContent=r.toFixed(1); bankTotalEl.textContent=bankTotal; bestRpmEl.textContent=bestRPM.toFixed(1);
+  const elapsed=Math.min(sessionDur,Math.max(0,getActiveElapsed())); const left=Math.max(0,sessionDur-elapsed);
+  timeLeftEl.textContent=fmtTime(left); timeBarEl.style.width=`${Math.max(0,Math.min(100,(elapsed/sessionDur)*100))}%`;
+  updateGoalUI(r);
+}
+
+/* ========= Queue ========= */
+function ensureFamilies(){ if(selectedFamIds.size===0){ alert('Velg minst én tallfamilie før du starter.'); return false; } return true; }
+function buildQueueFromSelection(){
+  const chosen = FAMILIES.filter(f=>selectedFamIds.has(f.id));
+  const items = [];
+  if(!mixFamilies && chosen.length>1){
+    const one = chosen[Math.floor(Math.random()*chosen.length)];
+    currentSessionFamilies = [one.id];
+    for(let i=0;i<200;i++) items.push(...familyItems(one));
+  }else{
+    currentSessionFamilies = chosen.map(f=>f.id);
+    chosen.forEach(f=>items.push(...familyItems(f)));
+  }
+  shuffle(items);
+  return items;
+}
+
+/* ========= Equation ========= */
+function renderInput(){ return `<input id="ansInput" class="numbox" type="number" inputmode="numeric" autocomplete="off">`; }
+function setEquation(item){
+  const [x,y,z]=item.pattern; const sign=item.op==='+'?'+':'−';
+  currentMissingIndex = Math.floor(Math.random()*3);
+  const html = [
+    currentMissingIndex===0?renderInput():`<span class="cell">${x}</span>`,
+    `<span class="op">${sign}</span>`,
+    currentMissingIndex===1?renderInput():`<span class="cell">${y}</span>`,
+    `<span class="eqsign">=</span>`,
+    currentMissingIndex===2?renderInput():`<span class="cell">${z}</span>`
+  ].join('');
+  eqEl.innerHTML=html;
+  currentSolution=[x,y,z][currentMissingIndex];
+  lastQuestionAt=performance.now();
+  const inp=document.getElementById('ansInput'); if(inp){ inp.focus({preventScroll:true}); inp.oninput=onType; }
+}
+function onType(){
+  if(!running||paused) return;
+  const inp=document.getElementById('ansInput'); if(!inp) return;
+  const v=inp.value.trim();
+  if(typeTimer) clearTimeout(typeTimer);
+  typeTimer=setTimeout(()=>{ if(v==='') return; if(+v===currentSolution || v.length>=2 || v==='0'){ submitAnswer(); } },250);
+}
+function markInput(ok){ const inp=document.getElementById('ansInput'); if(inp){ inp.classList.remove('ok','err'); inp.classList.add(ok?'ok':'err'); } }
+
+/* ========= Sigma-skilt + tale ========= */
+function say(text){
+  try{
+    const u = new SpeechSynthesisUtterance(text);
+    // velg en norsk/svensk stemme hvis tilgjengelig
+    const pickVoice = () => {
+      const voices = speechSynthesis.getVoices();
+      const preferred = voices.find(v => /nb|nn|no|sv|da/i.test(v.lang));
+      if(preferred) u.voice = preferred;
+    };
+    if (speechSynthesis.getVoices().length === 0) {
+      speechSynthesis.onvoiceschanged = pickVoice;
+    } else { pickVoice(); }
+    u.rate = 1.0; u.pitch = 1.0; u.lang = 'nb-NO';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }catch(e){ /* ignorer hvis ikke støttet */ }
+}
+function showSigmaSign(){
+  const name = SIGMA_NAMES[Math.floor(Math.random()*SIGMA_NAMES.length)];
+  const phrase = `Bra jobba, du er like sigma som ${name}!`;
+  sigmaText.textContent = phrase;
+  sigmaBackdrop.style.display = 'grid';
+  say(phrase);
+  const hide = () => { sigmaBackdrop.style.display='none'; sigmaBackdrop.removeEventListener('click', hide); };
+  sigmaBackdrop.addEventListener('click', hide);
+  setTimeout(hide, 3200);
+}
+
+/* ========= Flow ========= */
+function startCountdown(){
+  overlay.style.display='grid'; let t=3; countEl.textContent=t;
+  const iv=setInterval(()=>{ t--; if(t>0){ countEl.textContent=t; } else { countEl.textContent='KJØR!'; setTimeout(()=>{ overlay.style.display='none'; clearInterval(iv); beginRun(); },600);} },1000);
+}
+function beginRun(){
+  if(!ensureFamilies()) return;
+  runFeedback.textContent='';
+  running=true; paused=false; correct=0; wrong=0; idx=0;
+  sessionDur=getActiveDur(); startMs=Date.now(); pauseAccum=0; pauseStart=0;
+  queue=buildQueueFromSelection(); timeBarEl.style.width='0%';
+  nextItem();
+  if(tickTimer) clearInterval(tickTimer);
+  tickTimer=setInterval(()=>{ if(!running||paused) return; updateHUD(); if(getActiveElapsed()>=sessionDur){ finishRun(); } },100);
+}
+function finishRun(){
+  const endRef=paused?pauseStart:Date.now();
+  const elapsed=Math.min(sessionDur,Math.max(0,(endRef-startMs-pauseAccum)/1000));
+  const rpm= elapsed>0? (correct/(elapsed/60)) : 0;
+  const base=Math.floor(rpm), bonus=bonusForRPM(rpm), add=base+bonus;
+
+  const wasBest = bestRPM;
+  const newRecord = rpm > wasBest;
+  const goalHit  = (goalRPM!=null && rpm > goalRPM);
+
+  running=false; clearInterval(tickTimer);
+
+  bankTotal+=add; if(newRecord) bestRPM=rpm;
+
+  const famLabels = currentSessionFamilies.map(famLabel).join(' | ');
+  results.unshift({ time:nowStamp(), fams:famLabels, correct, wrong, dur:Math.round(elapsed), rpm:+rpm.toFixed(1), bonus, add, bankSum:bankTotal });
+  renderResults(); saveStore();
+
+  const fb = newRecord && goalHit ? 'Ny personlig rekord og mål nådd.'
+           : newRecord ? 'Ny personlig rekord.'
+           : goalHit ? 'Mål nådd.'
+           : '';
+  if(fb) runFeedback.textContent = fb;
+
+  eqEl.innerHTML=`<span class="cell" style="font-size:clamp(18px,3vw,32px)">
+    Riktige: <b>${correct}</b> · Feil: <b>${wrong}</b> · RPM: <b>${rpm.toFixed(1)}</b> · Bank: <b>${add}</b> — Trykk Start for ny omgang
+  </span>`;
+  updateHUD();
+
+  // Vis sigma-skilt + tale
+  showSigmaSign();
+}
+function nextItem(){
+  if(idx>=queue.length){ queue = queue.concat(buildQueueFromSelection()); }
+  setEquation(queue[idx]); updateHUD();
+}
+
+/* ========= Answer ========= */
+function submitAnswer(){
+  if(!running||paused) return;
+  const inp=document.getElementById('ansInput'); if(!inp) return;
+  const s=inp.value.trim(); if(s==='') return;
+  const ok=(+s===currentSolution);
+  markInput(ok);
+  if(ok){ correct++; } else { wrong++; }
+  idx++; setTimeout(nextItem,60); updateHUD();
+}
+
+/* ========= Results ========= */
+function renderResults(){
+  resultsBody.innerHTML=results.map(r=>`
+    <tr>
+      <td>${r.time}</td>
+      <td>${r.fams||''}</td>
+      <td class="right">${r.correct}</td>
+      <td class="right">${r.wrong}</td>
+      <td class="right">${r.dur}</td>
+      <td class="right rpm-strong">${r.rpm.toFixed(1)}</td>
+      <td class="right">${r.bonus}</td>
+      <td class="right bank">+${r.add}</td>
+      <td class="right bank">${r.bankSum}</td>
+    </tr>`).join('');
+  bankTotalEl.textContent=bankTotal; bestRpmEl.textContent=bestRPM.toFixed(1);
+}
+
+/* ========= Wiring ========= */
+durChips.addEventListener('click',e=>{
+  const b=e.target.closest('.chip'); if(!b) return;
+  durChips.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  b.classList.add('active');
+  if(!running){ timeLeftEl.textContent=fmtTime(+b.dataset.dur); timeBarEl.style.width='0%'; }
+});
+startBtn.addEventListener('click',()=>{ if(!running){ timeBarEl.style.width='0%'; timeLeftEl.textContent=fmtTime(getActiveDur()); startCountdown(); } });
+pauseBtn.addEventListener('click',()=>{ if(!running) return; if(!paused){ paused=true; pauseStart=Date.now(); } else { paused=false; pauseAccum+=Date.now()-pauseStart; document.getElementById('ansInput')?.focus({preventScroll:true}); } updateHUD(); });
+stopBtn.addEventListener('click',()=>{ if(running) finishRun(); });
+resetBtn.addEventListener('click',()=>{
+  if(!confirm('Vil du slette all lagret data?')) return;
+  if(running){ running=false; clearInterval(tickTimer); }
+  bankTotal=0; bestRPM=0; goalRPM=null; results=[]; correct=0; wrong=0; idx=0; pauseAccum=0; pauseStart=0; startMs=0;
+  localStorage.removeItem(STORE_KEY); resultsBody.innerHTML=''; goalInput.value=''; runFeedback.textContent='';
+  eqEl.innerHTML='<span class="cell">Klar for ny omgang – velg familier og trykk Start</span>'; updateHUD();
+});
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k==='Enter' && !running){ e.preventDefault(); startBtn.click(); }
+  if(k===' '||k==='Spacebar'){ e.preventDefault(); pauseBtn.click(); }
+  if(k==='s'||k==='S'){ e.preventDefault(); stopBtn.click(); }
+});
+goalInput.addEventListener('change', ()=>{
+  const v=goalInput.value.trim(); goalRPM = v===''?null:Math.max(1,Math.min(200,Math.floor(+v)));
+  goalInput.value = goalRPM==null? '' : goalRPM; updateHUD(); saveStore();
+});
+
+/* Mobil-tastatur 0–20 */
+(function buildKeypad(){
+  const frag=document.createDocumentFragment();
+  for(let n=0;n<=20;n++){ const b=document.createElement('button'); b.type='button'; b.className='key'; b.textContent=String(n); b.dataset.val=n; frag.appendChild(b); }
+  keypadEl.appendChild(frag);
+  keypadEl.addEventListener('click',e=>{
+    const btn=e.target.closest('.key'); if(!btn||!running||paused) return;
+    const inp=document.getElementById('ansInput'); if(inp) inp.value=btn.dataset.val; submitAnswer();
+  });
+})();
+
+/* Init */
+function init(){
+  try{
+    loadStore(); renderFamilies(); mixToggle.checked = mixFamilies;
+    if(goalRPM!=null) goalInput.value=goalRPM;
+    renderResults();
+    timeLeftEl.textContent=fmtTime(getActiveDur()); updateHUD();
+  }catch(e){ errbar.textContent='Feil ved init: '+e.message; errbar.classList.add('show'); }
+}
+init();
+</script>
+</body>
+</html>
